@@ -43,7 +43,8 @@ html, body {
 #diamante.menu-aperto {
     transform: rotate(0deg);
     width: 300px;
-    height: 550px;
+    height: auto; /* Adattato per contenere entrambi i pulsanti */
+    min-height: 580px;
     border-radius: 8px;
     background-color: #69DB7C;
     cursor: default;
@@ -91,9 +92,18 @@ html, body {
     border: none;
     border-radius: 4px;
     cursor: pointer;
-    margin-top: 15px;
+    margin-top: 12px;
     width: 100%;
     font-weight: bold;
+}
+
+#menu-content button:hover {
+    background-color: #388E3C;
+}
+
+/* Stile distinto per il pulsante di invio */
+#btn-invia {
+    background-color: #2E7D32 !important;
 }
 
 #mappa {
@@ -137,7 +147,7 @@ html, body {
 }
 </style>
 </head>
-<body onload="rilevaEInviaPosizione()">
+<body>
 
 <h1 id="welcome">Welcome to EverGreenTree 🌳</h1>
 
@@ -155,12 +165,13 @@ html, body {
             <input type="date" id="DataPiazzamento" required>
 
             <label>Latitudine:</label>
-            <input type="text" id="Latitudine" placeholder="Inserisci la latitudine" readonly>
+            <input type="text" id="Latitudine" placeholder="Premi Rileva Coordinate" readonly>
             
             <label>Longitudine:</label>
-            <input type="text" id="Longitudine" placeholder="Inserisci la longitudine" readonly>
+            <input type="text" id="Longitudine" placeholder="Premi Rileva Coordinate" readonly>
 
-            <button onclick="rilevaEInviaPosizione()">Aggiorna e Invia Posizione</button>
+            <button type="button" onclick="rilevaCoordinate()">Rileva Coordinate</button>
+            <button type="button" id="btn-invia" onclick="inviaAlDatabase()">Invia al Database</button>
         </div>
     </div>
 </div>
@@ -174,53 +185,74 @@ html, body {
 <script>
     const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbw7szDXcDUg58l-uePkau2qIwV9TJF9oUrYNP2E3nQT42vTBAX1PXJgMLAttzMlq7QX/exec';
 
-    async function rilevaEInviaPosizione() {
+    // 1. Funzione solo per rilevare e inserire le coordinate nel form
+    function rilevaCoordinate() {
         if (!navigator.geolocation) {
             alert("Il tuo browser non supporta la geolocalizzazione.");
             return;
         }
 
-        navigator.geolocation.getCurrentPosition(async function(position) {
+        navigator.geolocation.getCurrentPosition(function(position) {
             const lat = position.coords.latitude;
             const lng = position.coords.longitude;
             
             document.getElementById("Latitudine").value = lat;
             document.getElementById("Longitudine").value = lng;
             console.log("Coordinate rilevate:", lat, lng);
-
-            // Prepara i dati da inviare
-            const formData = new URLSearchParams();
-            formData.append('nome', document.getElementById("nome").value);
-            formData.append('tipologia', document.getElementById("Tipo").value);
-            formData.append('datapiazzamento', document.getElementById("DataPiazzamento").value);
-            formData.append('Latitudine', lat);
-            formData.append('Longitudine', lng);
-
-            try {
-                const response = await fetch(SCRIPT_URL, {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-                    body: formData
-                });
-                const result = await response.json();
-                console.log("Server:", result);
-                
-                if (result.result === 'success') {
-                    // Pulisci i campi se desideri
-                    document.getElementById("nome").value = '';
-                    document.getElementById("Tipo").value = '';
-                    document.getElementById("DataPiazzamento").value = '';
-                } else {
-                    alert('Errore dal server: ' + result.error);
-                }
-            } catch(error) {
-                console.error(error);
-                alert('Errore di connessione: ' + error);
-            }
-
         }, function(error) {
             alert("Errore nel rilevamento della posizione: " + error.message);
         });
+    }
+
+    // 2. Funzione per inviare i dati al database
+    async function inviaAlDatabase() {
+        const nome = document.getElementById("nome").value.trim();
+        const tipo = document.getElementById("Tipo").value.trim();
+        const dataPiazzamento = document.getElementById("DataPiazzamento").value;
+        const lat = document.getElementById("Latitudine").value;
+        const lng = document.getElementById("Longitudine").value;
+
+        // Controllo base per evitare invii vuoti
+        if (!nome || !tipo || !dataPiazzamento) {
+            alert("Compila tutti i campi (Nome, Tipologia, Data) prima di inviare.");
+            return;
+        }
+        if (!lat || !lng) {
+            alert("Rileva prima le coordinate prima di inviare.");
+            return;
+        }
+
+        const formData = new URLSearchParams();
+        formData.append('nome', nome);
+        formData.append('tipologia', tipo);
+        formData.append('datapiazzamento', dataPiazzamento);
+        formData.append('Latitudine', lat);
+        formData.append('Longitudine', lng);
+
+        try {
+            const response = await fetch(SCRIPT_URL, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+                body: formData
+            });
+            const result = await response.json();
+            console.log("Server:", result);
+            
+            if (result.result === 'success') {
+                alert("Albero salvato con successo nel database!");
+                // Pulisce i campi dopo l'invio riuscito
+                document.getElementById("nome").value = '';
+                document.getElementById("Tipo").value = '';
+                document.getElementById("DataPiazzamento").value = '';
+                document.getElementById("Latitudine").value = '';
+                document.getElementById("Longitudine").value = '';
+            } else {
+                alert('Errore dal server: ' + result.error);
+            }
+        } catch(error) {
+            console.error(error);
+            alert('Errore di connessione: ' + error);
+        }
     }
 
     function aggiungiEvento(elemento, tipo, funzione) {
